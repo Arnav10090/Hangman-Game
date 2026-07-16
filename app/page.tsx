@@ -1,103 +1,199 @@
-import Image from "next/image";
+'use client';
+
+import { useState, useEffect } from 'react';
+import GameHeader from './components/GameHeader';
+import HangmanDrawing from './components/HangmanDrawing';
+import WordDisplay from './components/WordDisplay';
+import AlphabetGrid from './components/AlphabetGrid';
+import FeedbackModal from './components/FeedbackModal';
+import VictoryScreen from './components/VictoryScreen';
+import DefeatScreen from './components/DefeatScreen';
+import HintButton from './components/HintButton';
+import HowToPlay from './components/HowToPlay';
+import useHangmanGame from './hooks/useHangmanGame';
+import { MAX_WRONG_GUESSES } from './types/game';
 
 export default function Home() {
-  return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+  const {
+    gameState,
+    currentFreedomFighter,
+    makeGuess,
+    initializeGame,
+    getGameStats,
+    selectRound,
+    currentRound,
+    revealName,
+  } = useHangmanGame();
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
+  const [feedbackModal, setFeedbackModal] = useState<{
+    isVisible: boolean;
+    type: 'correct' | 'incorrect';
+    letter: string;
+  }>({ isVisible: false, type: 'correct', letter: '' });
+  
+  const [showHowToPlay, setShowHowToPlay] = useState(false);
+
+  const handleLetterClick = (letter: string) => {
+    const result = makeGuess(letter);
+    
+    if (!result.alreadyGuessed) {
+      setFeedbackModal({
+        isVisible: true,
+        type: result.isCorrect ? 'correct' : 'incorrect',
+        letter
+      });
+    }
+  };
+
+  const handleNewGame = () => {
+    setFeedbackModal({ isVisible: false, type: 'correct', letter: '' });
+    initializeGame('medium', false);
+  };
+
+  const handleTryAgain = () => {
+    setFeedbackModal({ isVisible: false, type: 'correct', letter: '' });
+    initializeGame('medium', true);
+  };
+
+  const closeFeedbackModal = () => {
+    setFeedbackModal({ ...feedbackModal, isVisible: false });
+  };
+
+  // Close feedback modal when game status changes (win/lose)
+  useEffect(() => {
+    if (gameState.gameStatus !== 'playing') {
+      setFeedbackModal({ isVisible: false, type: 'correct', letter: '' });
+    }
+  }, [gameState.gameStatus]);
+
+  // Show victory screen
+  if (gameState.gameStatus === 'won' && currentFreedomFighter) {
+    return (
+      <VictoryScreen
+        freedomFighter={currentFreedomFighter}
+        stats={getGameStats()}
+        onPlayAgain={handleNewGame}
+        onNewGame={handleNewGame}
+      />
+    );
+  }
+
+  // Show defeat screen
+  if (gameState.gameStatus === 'lost' && currentFreedomFighter) {
+    return (
+      <DefeatScreen
+        freedomFighter={currentFreedomFighter}
+        stats={getGameStats()}
+        onTryAgain={handleTryAgain}
+        onNewGame={handleNewGame}
+      />
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-green-50 flex flex-col">
+      <GameHeader
+        score={gameState.score}
+        livesRemaining={gameState.livesRemaining}
+        onRoundSelect={selectRound}
+        currentRound={currentRound}
+        onHowToPlay={() => setShowHowToPlay(true)}
+      />
+
+      <div className="flex-1 mx-auto px-1 sm:px-2 py-1 sm:py-2 flex items-center">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-2 sm:gap-3 md:gap-4 max-w-full mx-auto w-full h-full px-2 sm:px-3">
+          {/* First Column - Hangman Drawing */}
+          <div className="flex flex-col items-center justify-center bg-white rounded-xl shadow-lg p-5 sm:p-6">
+            <div className="w-full max-w-md">
+              <HangmanDrawing
+                wrongGuesses={gameState.hangmanStage}
+                maxWrongGuesses={MAX_WRONG_GUESSES[gameState.difficulty]}
+              />
+            </div>
+            
+            {/* Progress indicator */}
+            <div className="mt-3 bg-gray-50 rounded-lg p-2 sm:p-3 w-full">
+              <div className="text-center text-gray-600 font-medium mb-2 text-xs sm:text-sm">
+                Lives: {gameState.livesRemaining} / {MAX_WRONG_GUESSES[gameState.difficulty]}
+              </div>
+              <div className="bg-gray-200 rounded-full h-2">
+                <div
+                  className="bg-gradient-to-r from-green-400 to-blue-500 h-2 rounded-full transition-all duration-300"
+                  style={{
+                    width: `${(gameState.livesRemaining / MAX_WRONG_GUESSES[gameState.difficulty]) * 100}%`
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Second Column - Word Display */}
+          <div className="bg-white rounded-xl p-3 sm:p-4 shadow-lg flex flex-col justify-center">
+            <div className="flex flex-col xs:flex-row xs:items-center xs:justify-between mb-3 gap-2">
+              <h2 className="text-sm sm:text-base md:text-lg font-bold text-gray-800 text-center xs:text-left leading-tight">
+                Guess the Freedom Slogan
+              </h2>
+              {/* Action Buttons */}
+              {gameState.gameStatus === 'playing' && (
+                <div className="flex gap-1 sm:gap-2 flex-wrap justify-center xs:justify-end">
+                  <HintButton
+                    freedomFighter={currentFreedomFighter}
+                    onHintUsed={() => {}} // Empty function for now, can add score penalty later if needed
+                    disabled={false}
+                  />
+                  <button
+                    onClick={revealName}
+                    className="bg-gradient-to-r from-yellow-500 to-orange-500 hover:from-yellow-600 hover:to-orange-600 text-white font-semibold py-1.5 sm:py-2 px-2 sm:px-3 rounded-lg shadow-lg hover:shadow-xl transform hover:scale-105 transition-all duration-200 flex items-center justify-center gap-1 sm:gap-2 text-xs whitespace-nowrap"
+                  >
+                    <span className="text-xs">🔍</span>
+                    <span className="hidden sm:inline">Reveal Slogan</span>
+                    <span className="sm:hidden">Reveal</span>
+                  </button>
+                </div>
+              )}
+            </div>
+            <WordDisplay
+              word={gameState.currentWord}
+              guessedLetters={gameState.correctLetters}
+              className="mb-3"
             />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+            {currentFreedomFighter && (
+              <div className="text-center">
+                <p className="text-gray-600 text-xs">
+                  💡 Born in: {currentFreedomFighter.birthYear < 1800 ? 'Ancient times' : currentFreedomFighter.birthYear < 1850 ? 'Early 19th century' : currentFreedomFighter.birthYear < 1900 ? 'Late 19th century' : 'Early 20th century'}
+                </p>
+                <p className="text-gray-500 text-xs mt-1">
+                  Category: {currentFreedomFighter.category.charAt(0).toUpperCase() + currentFreedomFighter.category.slice(1)}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Third Column - Alphabet Grid */}
+          <div className="bg-white rounded-xl shadow-lg flex flex-col justify-center p-2 sm:p-3">
+            <AlphabetGrid
+              selectedLetters={gameState.selectedLetters}
+              correctLetters={gameState.correctLetters}
+              incorrectLetters={gameState.incorrectLetters}
+              onLetterClick={handleLetterClick}
+              disabled={gameState.gameStatus !== 'playing'}
+            />
+          </div>
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+      </div>
+
+      {/* Feedback Modal */}
+      <FeedbackModal
+        isVisible={feedbackModal.isVisible}
+        type={feedbackModal.type}
+        letter={feedbackModal.letter}
+        onClose={closeFeedbackModal}
+      />
+      
+      {/* How to Play Modal */}
+      {showHowToPlay && (
+        <HowToPlay onClose={() => setShowHowToPlay(false)} />
+      )}
     </div>
   );
 }
